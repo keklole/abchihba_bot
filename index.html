@@ -339,9 +339,6 @@
       <button class="chip" data-mode="hacker">hacker</button>
       <button class="chip" data-mode="ghost">ghost</button>
       <button class="chip" data-mode="rose">rose</button>
-      <button class="chip" data-mode="poop">poop</button>
-      <button class="chip" data-mode="pee">pee</button>
-      <button class="chip" data-mode="cum">cum</button>
     </div>
   </div>
 
@@ -594,101 +591,6 @@
           "        bloom(screen, petals, t)",
         ],
       },
-      poop: {
-        file: "flush.py",
-        title: "flush.py — dump()",
-        accent: "#b5651d",
-        glow: "rgba(181, 101, 29, 0.58)",
-        word: "POOP",
-        palette: ["#6b3e26", "#8d5524", "#a4642a", "#5c3317", "#c68642"],
-        fontBase: 11.4,
-        scanlines: false,
-        bloodPulse: false,
-        code: [
-          "import math",
-          "",
-          "WORD = \"POOP\"",
-          "",
-          "def swirl_mask(u, v):",
-          "    top = u*u*3.2 + (v + 0.56)*(v + 0.56)*2.4 < 0.16",
-          "    mid = u*u*1.7 + (v + 0.08)*(v + 0.08)*3.8 < 0.36",
-          "    base = u*u*1.05 + (v - 0.38)*(v - 0.38)*3.5 < 0.52",
-          "    return top or mid or base",
-          "",
-          "def emit_stink(screen, t):",
-          "    for i in range(3):",
-          "        wave = math.sin(t * 3.0 + i)",
-          "        screen.wisp(i * 0.3, -0.75 + wave * 0.05)",
-          "",
-          "def main(screen):",
-          "    rows = scan(swirl_mask)",
-          "    for t in frames(60):",
-          "        screen.draw(rows, WORD, wobble=math.sin(t * 2.4))",
-          "        emit_stink(screen, t)",
-        ],
-      },
-      pee: {
-        file: "stream.sh",
-        title: "stream.sh — flow()",
-        accent: "#facc15",
-        glow: "rgba(250, 204, 21, 0.62)",
-        word: "PISS",
-        palette: ["#fef08a", "#fde047", "#facc15", "#eab308", "#ca8a04"],
-        fontBase: 11.5,
-        scanlines: false,
-        bloodPulse: false,
-        code: [
-          "#!/usr/bin/env bash",
-          "",
-          "COLOR=\"#facc15\"",
-          "GRAVITY=9.81",
-          "",
-          "stream_drop() {",
-          "  local t=\"$1\"",
-          "  y=$(awk \"BEGIN{print $GRAVITY * $t * $t}\")",
-          "  echo \"drop -> x=$2 y=$y color=$COLOR\"",
-          "}",
-          "",
-          "splash_ring() {",
-          "  echo \"[*] puddle splash radius=$1\"",
-          "}",
-          "",
-          "while true; do",
-          "  stream_drop \"$TICK\" \"$COL\"",
-          "  splash_ring \"$R\"",
-          "done",
-        ],
-      },
-      cum: {
-        file: "splash.js",
-        title: "splash.js — burst()",
-        accent: "#e2e8f0",
-        glow: "rgba(241, 245, 249, 0.72)",
-        word: "SPLASH",
-        palette: ["#ffffff", "#f8fafc", "#e2e8f0", "#cbd5e1", "#f1f5f9"],
-        fontBase: 10.6,
-        scanlines: false,
-        bloodPulse: false,
-        code: [
-          "const WORD = \"SPLASH\";",
-          "",
-          "export function dripCurve(x, t) {",
-          "  return Math.sin(x * 3.1 + t) * 0.14 + t * 0.35;",
-          "}",
-          "",
-          "export function render(ctx, drops, t) {",
-          "  ctx.shadowColor = \"rgba(255,255,255,0.85)\";",
-          "  for (const d of drops) {",
-          "    const y = d.y + dripCurve(d.x, t - d.delay);",
-          "    ctx.fillText(WORD, d.x, y);",
-          "  }",
-          "}",
-          "",
-          "export function burst(x, y) {",
-          "  return Array.from({ length: 18 }, () => spawnDrop(x, y));",
-          "}",
-        ],
-      },
     };
 
     const initialMode = (params.get("mode") || parsedStart.mode || "love").toLowerCase();
@@ -794,33 +696,6 @@
       return (head || body) && !eyeL && !eyeR && !mouth;
     }
 
-    function maskPoop(u, v) {
-      const tip = u * u * 5.2 + (v + 0.68) * (v + 0.68) * 3.8 < 0.14 && u > -0.18;
-      const tier1 = u * u * 2.4 + (v + 0.34) * (v + 0.34) * 5.2 < 0.28;
-      const tier2 = u * u * 1.45 + (v - 0.02) * (v - 0.02) * 5.0 < 0.38;
-      const tier3 = u * u * 0.92 + (v - 0.40) * (v - 0.40) * 4.2 < 0.50;
-      const eyeL = (u + 0.20) * (u + 0.20) + (v - 0.08) * (v - 0.08) < 0.018;
-      const eyeR = (u - 0.20) * (u - 0.20) + (v - 0.08) * (v - 0.08) < 0.018;
-      const smile = v > 0.26 && v < 0.38 && Math.abs(u) < 0.22 && (v - 0.26) > u * u * 1.4;
-      return (tip || tier1 || tier2 || tier3) && !eyeL && !eyeR && !smile;
-    }
-
-    function maskDrop(u, v) {
-      const bulb = u * u * 1.45 + (v - 0.24) * (v - 0.24) * 1.25 < 0.34;
-      const cone = v >= -0.78 && v <= 0.24 && Math.abs(u) < (v + 0.78) * 0.47;
-      return bulb || cone;
-    }
-
-    function maskSplash(u, v) {
-      const center = u * u * 1.55 + (v + 0.05) * (v + 0.05) * 1.8 < 0.34;
-      const dripL = Math.abs(u + 0.42) < 0.13 && v >= -0.1 && v < 0.62;
-      const dripM = Math.abs(u - 0.04) < 0.12 && v >= 0.05 && v < 0.78;
-      const dripR = Math.abs(u - 0.44) < 0.11 && v >= -0.12 && v < 0.50;
-      const dotL = (u + 0.68) * (u + 0.68) + (v + 0.34) * (v + 0.34) < 0.025;
-      const dotR = (u - 0.66) * (u - 0.66) + (v + 0.26) * (v + 0.26) < 0.028;
-      return center || dripL || dripM || dripR || dotL || dotR;
-    }
-
     function buildParticles() {
       const cfg = MODES[activeMode];
       const dockVisible = !codeDock.classList.contains("collapsed");
@@ -891,17 +766,7 @@
         return;
       }
 
-      const maskFn = activeMode === "blood"
-        ? maskSkull
-        : activeMode === "ghost"
-          ? maskGhost
-          : activeMode === "poop"
-            ? maskPoop
-            : activeMode === "pee"
-              ? maskDrop
-              : activeMode === "cum"
-                ? maskSplash
-                : maskHeart;
+      const maskFn = activeMode === "blood" ? maskSkull : activeMode === "ghost" ? maskGhost : maskHeart;
       const stepX = width < 440 ? 0.14 : 0.115;
       const stepY = width < 440 ? 0.135 : 0.11;
       let idx = 0;
@@ -940,30 +805,23 @@
         }
       }
 
-      if (activeMode === "blood" || activeMode === "pee" || activeMode === "cum") {
-        // Long dripping streaks falling down from the top and figure
-        const isPee = activeMode === "pee";
-        const isCum = activeMode === "cum";
-        const dripCount = Math.max(18, Math.floor(width / (isPee ? 18 : 22)));
+      if (activeMode === "blood") {
+        // Long dripping streaks falling down from the top and skull jaw
+        const dripCount = Math.max(18, Math.floor(width / 22));
         for (let i = 0; i < dripCount; i++) {
-          const fromCenter = i % 2 === 0;
-          const dx = fromCenter
-            ? centerX + (seeded(i * 19.3) - 0.5) * radius * (isPee ? 1.1 : 1.4)
+          const fromSkull = i % 2 === 0;
+          const dx = fromSkull
+            ? centerX + (seeded(i * 19.3) - 0.5) * radius * 1.4
             : seeded(i * 29.1) * width;
-          const dy = fromCenter ? centerY + radius * (0.20 + seeded(i * 7.7) * 0.45) : 0;
+          const dy = fromSkull ? centerY + radius * (0.25 + seeded(i * 7.7) * 0.5) : 0;
           drips.push({
             x: dx,
             y: dy,
-            len: isPee ? (55 + seeded(i * 11.1) * 165) : (35 + seeded(i * 11.1) * (isCum ? 110 : 140)),
-            speed: isPee ? (90 + seeded(i * 3.9) * 120) : isCum ? (16 + seeded(i * 3.9) * 34) : (18 + seeded(i * 3.9) * 58),
-            width: isCum ? (3 + seeded(i * 5.1) * 6.0) : (2 + seeded(i * 5.1) * 4.5),
+            len: 35 + seeded(i * 11.1) * 140,
+            speed: 18 + seeded(i * 3.9) * 58,
+            width: 2 + seeded(i * 5.1) * 4.5,
             phase: seeded(i * 13.7) * 2.2,
-            color: isPee
-              ? (i % 3 === 0 ? "#fde047" : "#ca8a04")
-              : isCum
-                ? (i % 3 === 0 ? "#ffffff" : "#cbd5e1")
-                : (i % 3 === 0 ? "#ff0a2d" : "#9b0014"),
-            headColor: isPee ? "#fef08a" : isCum ? "#ffffff" : "#ff1f3f",
+            color: i % 3 === 0 ? "#ff0a2d" : "#9b0014",
           });
         }
       }
@@ -1073,72 +931,58 @@
       }
 
       // Burst particles tailored to the active mode
-      const count = isDrag ? 5 : (activeMode === "blood" || activeMode === "cum" ? 26 : 16);
+      const count = isDrag ? 5 : (activeMode === "blood" ? 26 : 16);
       const modeWords = {
         love: ["❤", "i love you", "♥", "♡"],
         blood: ["BLOOD", "●", "🩸", "✕"],
         hacker: ["01", "10", "0xFF", "ERR", "ACK"],
         ghost: ["boo", "👻", "•", "✧"],
         rose: ["✿", "for you", "❀", "♥"],
-        poop: ["💩", "POOP", "PUKE", "~"],
-        pee: ["PISS", "●", "💦", "~"],
-        cum: ["SPLASH", "●", "💦", "○"],
       };
       const pool = modeWords[activeMode] || ["•"];
 
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
-        const speed = (activeMode === "blood" || activeMode === "cum" ? 95 : 75) * power + Math.random() * 170 * power;
+        const speed = (activeMode === "blood" ? 90 : 75) * power + Math.random() * 170 * power;
         const isText = i % 3 === 0;
         bursts.push({
           x,
           y,
           vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed - (activeMode === "love" || activeMode === "rose" ? 45 : activeMode === "blood" || activeMode === "cum" ? 30 : 0),
-          gravity: activeMode === "blood" ? 390 : activeMode === "pee" ? 440 : activeMode === "cum" ? 240 : activeMode === "poop" ? 300 : activeMode === "love" ? 90 : activeMode === "ghost" ? -40 : 120,
+          vy: Math.sin(angle) * speed - (activeMode === "love" || activeMode === "rose" ? 45 : activeMode === "blood" ? 25 : 0),
+          gravity: activeMode === "blood" ? 390 : activeMode === "love" ? 90 : activeMode === "ghost" ? -40 : 120,
           life: 0,
           maxLife: (isDrag ? 0.55 : 0.95) + Math.random() * 0.45,
-          size: isText ? 11 + Math.random() * 5 : (activeMode === "cum" ? 3.5 + Math.random() * 6 : 2.5 + Math.random() * 4.5),
+          size: isText ? 11 + Math.random() * 5 : 2.5 + Math.random() * 4.5,
           isText,
           word: pool[Math.floor(Math.random() * pool.length)],
           color: cfg.palette[Math.floor(Math.random() * cfg.palette.length)],
-          drag: activeMode === "blood" ? 0.965 : activeMode === "cum" ? 0.945 : 0.95,
+          drag: activeMode === "blood" ? 0.965 : 0.95,
         });
       }
 
       if (!isDrag) {
         tapBoost = Math.min(1.0, tapBoost + 0.55);
-        if (activeMode === "blood" || activeMode === "pee" || activeMode === "cum") {
-          const isPee = activeMode === "pee";
-          const isCum = activeMode === "cum";
-          if (activeMode === "blood") {
-            shakePower = Math.min(14, shakePower + 8.5);
-            tapFlash = Math.min(0.26, tapFlash + 0.16);
-          } else {
-            shakePower = Math.min(8, shakePower + 4.5);
-            tapFlash = Math.min(0.18, tapFlash + 0.1);
-          }
-          // Add extra drips starting right where the user tapped
-          for (let i = 0; i < (isCum ? 5 : 4); i++) {
+        if (activeMode === "blood") {
+          shakePower = Math.min(14, shakePower + 8.5);
+          tapFlash = Math.min(0.26, tapFlash + 0.16);
+          // Add extra blood drips starting right where the user tapped
+          for (let i = 0; i < 4; i++) {
             drips.push({
               x: x + (Math.random() - 0.5) * 34,
               y: y + (Math.random() - 0.5) * 14,
-              len: isPee ? (45 + Math.random() * 110) : (28 + Math.random() * 90),
-              speed: isPee ? (110 + Math.random() * 120) : isCum ? (18 + Math.random() * 40) : (45 + Math.random() * 85),
-              width: isCum ? (3 + Math.random() * 5.2) : (2 + Math.random() * 3.8),
+              len: 28 + Math.random() * 90,
+              speed: 45 + Math.random() * 85,
+              width: 2 + Math.random() * 3.8,
               phase: 0,
-              color: isPee ? "#eab308" : isCum ? "#e2e8f0" : (i % 2 === 0 ? "#ff0a2d" : "#9b0014"),
-              headColor: isPee ? "#fef08a" : isCum ? "#ffffff" : "#ff1f3f",
+              color: i % 2 === 0 ? "#ff0a2d" : "#9b0014",
               oneShot: true,
               travel: 0,
             });
           }
-          if (drips.length > 95) {
-            drips.splice(0, drips.length - 95);
+          if (drips.length > 90) {
+            drips.splice(0, drips.length - 90);
           }
-        } else if (activeMode === "poop") {
-          shakePower = Math.min(10, shakePower + 5.5);
-          tapFlash = Math.min(0.12, tapFlash + 0.06);
         } else if (activeMode === "hacker") {
           shakePower = Math.min(8, shakePower + 3.5);
           tapFlash = Math.min(0.14, tapFlash + 0.08);
@@ -1243,8 +1087,8 @@
       ctx.fillStyle = activeMode === "blood" ? "rgba(8, 0, 2, 0.34)" : "rgba(0, 0, 0, 0.42)";
       ctx.fillRect(-24, -24, width + 48, height + 48);
 
-      if (activeMode === "blood" || activeMode === "pee" || activeMode === "cum") {
-        // Vertical drips behind & across the figure (plus tap-spawned one-shot drips)
+      if (activeMode === "blood") {
+        // Vertical blood drips behind & across the skull (plus tap-spawned one-shot drips)
         for (let i = drips.length - 1; i >= 0; i--) {
           const d = drips[i];
           let y0 = 0;
@@ -1261,14 +1105,14 @@
             y0 = d.y + travel - d.len * 0.4;
           }
           const grad = ctx.createLinearGradient(d.x, y0, d.x, y0 + d.len);
-          grad.addColorStop(0, "rgba(0, 0, 0, 0)");
+          grad.addColorStop(0, "rgba(120, 0, 12, 0)");
           grad.addColorStop(0.65, d.color);
-          grad.addColorStop(1, d.headColor || "#ff1a3c");
+          grad.addColorStop(1, "#ff1a3c");
           ctx.fillStyle = grad;
           ctx.fillRect(d.x - d.width * 0.5, y0, d.width, d.len);
           ctx.beginPath();
           ctx.arc(d.x, y0 + d.len, d.width * 0.85, 0, Math.PI * 2);
-          ctx.fillStyle = d.headColor || "#ff1f3f";
+          ctx.fillStyle = "#ff1f3f";
           ctx.fill();
         }
       }
@@ -1330,14 +1174,6 @@
 
           if (activeMode === "ghost") {
             py += Math.sin(t * 2.1) * 10;
-          }
-
-          if (activeMode === "poop") {
-            px += Math.sin(t * 2.6 + p.v * 3.0) * (3 + tapBoost * 5);
-          }
-
-          if (activeMode === "cum" && p.dripReady && t > p.delay + 1.0) {
-            py += ((t - p.delay - 1.0) * 11 * (0.5 + p.jitter)) % 52;
           }
 
           if (activeMode === "blood") {
