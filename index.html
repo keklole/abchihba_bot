@@ -1,0 +1,1463 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>AniSmi BloodFX</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #000000;
+      --panel: rgba(14, 15, 22, 0.90);
+      --panel-border: rgba(255, 255, 255, 0.09);
+      --accent: #ff2e5b;
+      --glow: rgba(255, 46, 91, 0.55);
+      --text: #f3f4f6;
+      --muted: #7c8599;
+      --mono: "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    #scene {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      background: radial-gradient(circle at 50% 42%, transparent 32%, rgba(0, 0, 0, 0.72) 100%);
+      transition: background 0.3s ease;
+    }
+
+    .vignette.blood-pulse {
+      animation: bloodVignette 1.1s ease-in-out infinite;
+    }
+
+    @keyframes bloodVignette {
+      0%, 100% { box-shadow: inset 0 0 90px rgba(150, 0, 12, 0.45); }
+      50% { box-shadow: inset 0 0 155px rgba(235, 0, 24, 0.72); }
+    }
+
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+      opacity: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.025) 0px,
+        rgba(255, 255, 255, 0.025) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      transition: opacity 0.4s ease;
+    }
+
+    .scanlines.active {
+      opacity: 0.7;
+    }
+
+    .top-bar {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: 12px;
+      right: 12px;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .badge {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(12, 13, 19, 0.72);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(10px);
+      font: 500 12px/1 var(--mono);
+      color: var(--text);
+      letter-spacing: 0.02em;
+    }
+
+    .badge-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--glow);
+    }
+
+    .switcher {
+      pointer-events: auto;
+      display: flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(12, 13, 19, 0.72);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(10px);
+      overflow-x: auto;
+      max-width: 68vw;
+      scrollbar-width: none;
+    }
+
+    .switcher::-webkit-scrollbar { display: none; }
+
+    .chip {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font: 600 11px/1 var(--mono);
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .chip.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 12px var(--glow);
+    }
+
+    .code-dock {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      max-width: 560px;
+      margin: 0 auto;
+      z-index: 6;
+      border-radius: 16px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+      backdrop-filter: blur(14px);
+      overflow: hidden;
+      transition: transform 0.28s ease, opacity 0.28s ease;
+    }
+
+    .code-dock.collapsed .code-body {
+      display: none;
+    }
+
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.025);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      user-select: none;
+    }
+
+    .dots-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .win-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot-r { background: #ff5f56; }
+    .dot-y { background: #ffbd2e; }
+    .dot-g { background: #27c93f; }
+
+    .win-title {
+      margin-left: 8px;
+      font: 500 12px/1 var(--mono);
+      color: #a6afc2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .head-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .icon-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: #8f98ab;
+      font: 600 15px/1 var(--mono);
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+    }
+
+    .code-body {
+      padding: 8px 0 10px;
+      height: 162px;
+      overflow: hidden;
+      font: 500 12px/1.62 var(--mono);
+      position: relative;
+    }
+
+    .code-scroll {
+      will-change: transform;
+    }
+
+    .code-line {
+      display: flex;
+      align-items: baseline;
+      padding: 0 14px;
+      white-space: pre;
+      min-height: 19.4px;
+      transition: background 0.15s ease;
+    }
+
+    .code-line.active {
+      background: rgba(255, 255, 255, 0.075);
+      border-left: 2px solid var(--accent);
+      padding-left: 12px;
+    }
+
+    .ln {
+      width: 28px;
+      flex-shrink: 0;
+      color: #4f5769;
+      text-align: right;
+      margin-right: 12px;
+      user-select: none;
+      font-size: 11px;
+    }
+
+    .tok-kw { color: #c792ea; }
+    .tok-fn { color: #82aaff; }
+    .tok-num { color: #ffcb6b; }
+    .tok-str { color: #c3e88d; }
+    .tok-id { color: #e6edf3; }
+    .tok-op { color: #89ddff; }
+    .tok-cm { color: #5c677d; font-style: italic; }
+    .tok-blood { color: #ff3b52; text-shadow: 0 0 8px rgba(255, 20, 40, 0.55); }
+    .tok-err { color: #ff5370; }
+
+    .reopen-btn {
+      position: fixed;
+      right: 14px;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      z-index: 6;
+      display: none;
+      appearance: none;
+      border: 1px solid var(--panel-border);
+      background: rgba(14, 15, 22, 0.85);
+      color: var(--text);
+      font: 600 12px/1 var(--mono);
+      padding: 9px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+    }
+
+    .reopen-btn.visible {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .recipient-tag {
+      position: fixed;
+      top: max(54px, calc(env(safe-area-inset-top) + 42px));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+      font: 600 12px/1 var(--mono);
+      color: rgba(255, 255, 255, 0.72);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      text-shadow: 0 0 12px var(--glow);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.5s ease;
+    }
+
+    .recipient-tag.visible { opacity: 1; }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div class="vignette" id="vignette"></div>
+  <div class="scanlines" id="scanlines"></div>
+
+  <div class="top-bar">
+    <div class="badge"><span class="badge-dot"></span><span id="badgeText">love.py</span></div>
+    <div class="switcher" id="switcher">
+      <button class="chip" data-mode="love">love</button>
+      <button class="chip" data-mode="blood">blood</button>
+      <button class="chip" data-mode="hacker">hacker</button>
+      <button class="chip" data-mode="ghost">ghost</button>
+      <button class="chip" data-mode="rose">rose</button>
+      <button class="chip" data-mode="poop">poop</button>
+      <button class="chip" data-mode="pee">pee</button>
+      <button class="chip" data-mode="cum">cum</button>
+    </div>
+  </div>
+
+  <div class="recipient-tag" id="recipientTag"></div>
+
+  <section class="code-dock" id="codeDock">
+    <div class="code-head">
+      <div class="dots-wrap">
+        <span class="win-dot dot-r"></span>
+        <span class="win-dot dot-y"></span>
+        <span class="win-dot dot-g"></span>
+        <span class="win-title" id="winTitle">love.py — main()</span>
+      </div>
+      <div class="head-actions">
+        <button class="icon-btn" id="replayBtn" title="Replay">↻</button>
+        <button class="icon-btn" id="closeCodeBtn" title="Hide code">×</button>
+      </div>
+    </div>
+    <div class="code-body" id="codeBody">
+      <div class="code-scroll" id="codeScroll"></div>
+    </div>
+  </section>
+
+  <button class="reopen-btn" id="reopenBtn">⟨/⟩ code</button>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      try {
+        tg.ready();
+        tg.expand();
+        if (typeof tg.setHeaderColor === "function") tg.setHeaderColor("#000000");
+        if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor("#000000");
+        if (typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes();
+      } catch (_) {}
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "";
+    const parsedStart = {};
+    if (startParam) {
+      // format: mode__target
+      const idx = startParam.indexOf("__");
+      if (idx >= 0) {
+        parsedStart.mode = startParam.slice(0, idx);
+        parsedStart.target = startParam.slice(idx + 2).replace(/_/g, " ");
+      } else {
+        parsedStart.mode = startParam;
+      }
+    }
+
+    const MODES = {
+      love: {
+        file: "love.py",
+        title: "love.py — main()",
+        accent: "#ff2e5b",
+        glow: "rgba(255, 46, 91, 0.55)",
+        word: "i love you",
+        palette: ["#ff2052", "#ff477e", "#ff6b6b", "#ff8e53", "#ff3b6f"],
+        fontBase: 11.5,
+        scanlines: false,
+        bloodPulse: false,
+        code: [
+          "import math, time",
+          "",
+          "WORD = \"i love you\"",
+          "",
+          "def heart(u, v):",
+          "    a = u * u + v * v - 1",
+          "    return a*a*a - u*u * v*v*v <= 0",
+          "",
+          "def build_rows(step=0.14):",
+          "    rows = []",
+          "    for y in range(-14, 15):",
+          "        for x in range(-16, 17):",
+          "            if heart(x * step, -y * step):",
+          "                rows.append((x, y))",
+          "    return rows",
+          "",
+          "def ease(k):",
+          "    k = max(0.0, min(1.0, k))",
+          "    return k * k * (3 - 2 * k)",
+          "",
+          "def color(y):",
+          "    return gradient(\"#ff2052\", \"#ff8e53\", y)",
+          "",
+          "def draw(screen, rows, t):",
+          "    for (x, y), start in rows:",
+          "        k = ease(t / 12 - start)",
+          "        if k > 0:",
+          "            screen.add(x, y, WORD, color(y), alpha=k)",
+          "    screen.glow(radius=14, strength=0.35 + 0.5 * ease(t / 12))",
+          "",
+          "def beat(screen, t):",
+          "    screen.light(1 + 0.28 * abs(math.sin(t * 1.3)))",
+          "",
+          "def main(screen):",
+          "    rows = build_rows()",
+          "    for t in frames(fps=60):",
+          "        draw(screen, rows, t)",
+          "        beat(screen, t)",
+        ],
+      },
+      blood: {
+        file: "blood.blood",
+        title: "blood.blood — bleed()",
+        accent: "#d90429",
+        glow: "rgba(217, 4, 41, 0.72)",
+        word: "BLOOD",
+        palette: ["#ff1738", "#d90429", "#a4001a", "#780000", "#ff3b52"],
+        fontBase: 11.2,
+        scanlines: true,
+        bloodPulse: true,
+        code: [
+          "namespace anismi.blood",
+          "",
+          "const SIGIL: str = \"BLOOD\"",
+          "const THRESHOLD: f64 = 0.0",
+          "",
+          "pub struct Vein { x: f64, y: f64, drip: f64, seed: u64 }",
+          "",
+          "fn skull_mask(u: f64, v: f64) -> bool {",
+          "    let cranium = u*u*1.12 + (v + 0.22)*(v + 0.22)*1.08 < 0.72",
+          "    let jaw = abs(u) < 0.44 && v >= 0.16 && v < 0.86",
+          "    let eye_l = (u + 0.30)*(u + 0.30) + (v + 0.06)*(v + 0.06) < 0.065",
+          "    let eye_r = (u - 0.30)*(u - 0.30) + (v + 0.06)*(v + 0.06) < 0.065",
+          "    let nose = abs(u) < 0.11 && v > 0.15 && v < 0.38",
+          "    (cranium || jaw) && !eye_l && !eye_r && !nose",
+          "}",
+          "",
+          "fn bleed(mut canvas: Screen, veins: [Vein], t: f64) {",
+          "    canvas.vignette(color: \"#780000\", pulse: abs(sin(t * 2.1)))",
+          "    for v in veins {",
+          "        let k = ease(t / 1.8 - v.seed)",
+          "        if k > THRESHOLD {",
+          "            let drop = max(0.0, t - v.drip) * 28.0",
+          "            canvas.glitch_text(v.x, v.y + drop, SIGIL, alpha: k)",
+          "        }",
+          "    }",
+          "    canvas.chromatic_split(px: 1.5 + sin(t * 7.0))",
+          "}",
+          "",
+          "pub fn main() needs { std.sys.Clock } {",
+          "    let veins = scan_mask(skull_mask)",
+          "    loop (frame: u64 = 0) {",
+          "        bleed(mut screen, veins, frame.to_f64() / 60.0)",
+          "        if frame % 19 == 0 { screen.flash(\"#ff001e\", 0.12) }",
+          "        continue(frame + 1)",
+          "    }",
+          "}",
+        ],
+      },
+      hacker: {
+        file: "breach.sh",
+        title: "breach.sh — root@void",
+        accent: "#00ff88",
+        glow: "rgba(0, 255, 136, 0.50)",
+        word: "01",
+        palette: ["#00ff88", "#00e676", "#39ff14", "#00c853", "#b9f6ca"],
+        fontBase: 12,
+        scanlines: true,
+        bloodPulse: false,
+        code: [
+          "#!/usr/bin/env bash",
+          "set -euo pipefail",
+          "",
+          "TARGET=\"${1:-localhost}\"",
+          "MATRIX=(\"01\" \"10\" \"0xFF\" \"ROOT\" \"ACK\")",
+          "",
+          "connect_node() {",
+          "  echo \"[*] handshake -> $TARGET:443\"",
+          "  sleep 0.12",
+          "  echo \"[+] cipher: TLS_AES_256_GCM_SHA384\"",
+          "}",
+          "",
+          "render_grid() {",
+          "  for y in $(seq 1 32); do",
+          "    draw_glyph \"$y\" \"${MATRIX[$((y % 5))]}\" \"#00ff88\"",
+          "  done",
+          "}",
+          "",
+          "main() {",
+          "  connect_node",
+          "  while true; do",
+          "    render_grid",
+          "    pulse_scanline --glow 14",
+          "  done",
+          "}",
+          "main",
+        ],
+      },
+      ghost: {
+        file: "haunt.js",
+        title: "haunt.js — boo()",
+        accent: "#c084fc",
+        glow: "rgba(192, 132, 252, 0.55)",
+        word: "boo",
+        palette: ["#e9d5ff", "#c084fc", "#a855f7", "#9333ea", "#f3e8ff"],
+        fontBase: 12,
+        scanlines: false,
+        bloodPulse: false,
+        code: [
+          "const WORD = \"boo\";",
+          "",
+          "export function ghostMask(u, v) {",
+          "  const head = u * u * 1.15 + (v + 0.15) ** 2 < 0.72;",
+          "  const tail = Math.abs(u) < 0.72 && v >= -0.15 && v < 0.75 + Math.sin(u * 10) * 0.12;",
+          "  const eyeL = (u + 0.25) ** 2 + (v + 0.1) ** 2 < 0.04;",
+          "  const eyeR = (u - 0.25) ** 2 + (v + 0.1) ** 2 < 0.04;",
+          "  return (head || tail) && !eyeL && !eyeR;",
+          "}",
+          "",
+          "export function haunt(ctx, nodes, t) {",
+          "  const floatY = Math.sin(t * 2.0) * 14;",
+          "  for (const n of nodes) {",
+          "    const a = ease(t * 0.9 - n.delay);",
+          "    ctx.draw(WORD, n.x, n.y + floatY, a);",
+          "  }",
+          "}",
+        ],
+      },
+      rose: {
+        file: "rose.py",
+        title: "rose.py — bloom()",
+        accent: "#ff66b2",
+        glow: "rgba(255, 102, 178, 0.55)",
+        word: "for you",
+        palette: ["#ff3e9d", "#ff66b2", "#ff99cc", "#e11d74", "#ffd6e7"],
+        fontBase: 11.2,
+        scanlines: false,
+        bloodPulse: false,
+        code: [
+          "import math",
+          "",
+          "WORD = \"for you\"",
+          "",
+          "def rose_curve(theta, k=5):",
+          "    r = math.cos(k * theta)",
+          "    return r * math.cos(theta), r * math.sin(theta)",
+          "",
+          "def bloom(screen, petals, t):",
+          "    scale = 0.2 + 0.8 * ease(t / 2.2)",
+          "    for p in petals:",
+          "        x, y = p.x * scale, p.y * scale",
+          "        screen.add(x, y, WORD, p.color, alpha=p.alpha)",
+          "",
+          "def main(screen):",
+          "    petals = [rose_curve(i * 0.04) for i in range(280)]",
+          "    for t in frames(60):",
+          "        bloom(screen, petals, t)",
+        ],
+      },
+      poop: {
+        file: "flush.py",
+        title: "flush.py — dump()",
+        accent: "#b5651d",
+        glow: "rgba(181, 101, 29, 0.58)",
+        word: "POOP",
+        palette: ["#6b3e26", "#8d5524", "#a4642a", "#5c3317", "#c68642"],
+        fontBase: 11.4,
+        scanlines: false,
+        bloodPulse: false,
+        code: [
+          "import math",
+          "",
+          "WORD = \"POOP\"",
+          "",
+          "def swirl_mask(u, v):",
+          "    top = u*u*3.2 + (v + 0.56)*(v + 0.56)*2.4 < 0.16",
+          "    mid = u*u*1.7 + (v + 0.08)*(v + 0.08)*3.8 < 0.36",
+          "    base = u*u*1.05 + (v - 0.38)*(v - 0.38)*3.5 < 0.52",
+          "    return top or mid or base",
+          "",
+          "def emit_stink(screen, t):",
+          "    for i in range(3):",
+          "        wave = math.sin(t * 3.0 + i)",
+          "        screen.wisp(i * 0.3, -0.75 + wave * 0.05)",
+          "",
+          "def main(screen):",
+          "    rows = scan(swirl_mask)",
+          "    for t in frames(60):",
+          "        screen.draw(rows, WORD, wobble=math.sin(t * 2.4))",
+          "        emit_stink(screen, t)",
+        ],
+      },
+      pee: {
+        file: "stream.sh",
+        title: "stream.sh — flow()",
+        accent: "#facc15",
+        glow: "rgba(250, 204, 21, 0.62)",
+        word: "PISS",
+        palette: ["#fef08a", "#fde047", "#facc15", "#eab308", "#ca8a04"],
+        fontBase: 11.5,
+        scanlines: false,
+        bloodPulse: false,
+        code: [
+          "#!/usr/bin/env bash",
+          "",
+          "COLOR=\"#facc15\"",
+          "GRAVITY=9.81",
+          "",
+          "stream_drop() {",
+          "  local t=\"$1\"",
+          "  y=$(awk \"BEGIN{print $GRAVITY * $t * $t}\")",
+          "  echo \"drop -> x=$2 y=$y color=$COLOR\"",
+          "}",
+          "",
+          "splash_ring() {",
+          "  echo \"[*] puddle splash radius=$1\"",
+          "}",
+          "",
+          "while true; do",
+          "  stream_drop \"$TICK\" \"$COL\"",
+          "  splash_ring \"$R\"",
+          "done",
+        ],
+      },
+      cum: {
+        file: "splash.js",
+        title: "splash.js — burst()",
+        accent: "#e2e8f0",
+        glow: "rgba(241, 245, 249, 0.72)",
+        word: "SPLASH",
+        palette: ["#ffffff", "#f8fafc", "#e2e8f0", "#cbd5e1", "#f1f5f9"],
+        fontBase: 10.6,
+        scanlines: false,
+        bloodPulse: false,
+        code: [
+          "const WORD = \"SPLASH\";",
+          "",
+          "export function dripCurve(x, t) {",
+          "  return Math.sin(x * 3.1 + t) * 0.14 + t * 0.35;",
+          "}",
+          "",
+          "export function render(ctx, drops, t) {",
+          "  ctx.shadowColor = \"rgba(255,255,255,0.85)\";",
+          "  for (const d of drops) {",
+          "    const y = d.y + dripCurve(d.x, t - d.delay);",
+          "    ctx.fillText(WORD, d.x, y);",
+          "  }",
+          "}",
+          "",
+          "export function burst(x, y) {",
+          "  return Array.from({ length: 18 }, () => spawnDrop(x, y));",
+          "}",
+        ],
+      },
+    };
+
+    const initialMode = (params.get("mode") || parsedStart.mode || "love").toLowerCase();
+    const targetName = (params.get("to") || parsedStart.target || "").trim();
+    const customText = (params.get("text") || "").trim();
+
+    let activeMode = MODES[initialMode] ? initialMode : "love";
+    let startTime = performance.now();
+    let particles = [];
+    let drips = [];
+    let bursts = [];
+    let ripples = [];
+    let flashes = 0;
+    let shakePower = 0;
+    let tapFlash = 0;
+    let tapBoost = 0;
+    let pointerDown = false;
+    let lastTrailAt = 0;
+
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const vignette = document.getElementById("vignette");
+    const scanlines = document.getElementById("scanlines");
+    const badgeText = document.getElementById("badgeText");
+    const winTitle = document.getElementById("winTitle");
+    const codeDock = document.getElementById("codeDock");
+    const codeBody = document.getElementById("codeBody");
+    const codeScroll = document.getElementById("codeScroll");
+    const reopenBtn = document.getElementById("reopenBtn");
+    const recipientTag = document.getElementById("recipientTag");
+    const switcher = document.getElementById("switcher");
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+
+    function ease(k) {
+      const c = Math.max(0, Math.min(1, k));
+      return c * c * (3 - 2 * c);
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function highlightLine(line, mode) {
+      let esc = escapeHtml(line);
+      if (esc.trim().startsWith("//") || esc.trim().startsWith("#")) {
+        return `<span class="tok-cm">${esc}</span>`;
+      }
+      esc = esc.replace(/(&quot;|"[^"]*")/g, (m) => `<span class="tok-str">${m}</span>`);
+      if (mode === "blood") {
+        esc = esc.replace(/\b(BLOOD|bleed|skull_mask|veins|cranium|jaw|glitch_text|chromatic_split|flash)\b/g, (m) => `<span class="tok-blood">${m}</span>`);
+      }
+      esc = esc.replace(/\b(import|from|def|for|in|if|return|pub|fn|let|mut|struct|const|namespace|needs|loop|continue|export|function|while|do|done|then|fi|true|false|set)\b/g, (m) => `<span class="tok-kw">${m}</span>`);
+      esc = esc.replace(/\b(\d+(?:\.\d+)?)\b/g, (m) => `<span class="tok-num">${m}</span>`);
+      return esc || " ";
+    }
+
+    function renderCodeBlock() {
+      const cfg = MODES[activeMode];
+      const lines = cfg.code;
+      const doubled = lines.concat([""], lines);
+      codeScroll.innerHTML = doubled
+        .map((line, i) => {
+          const ln = (i % (lines.length + 1)) + 1;
+          const label = i % (lines.length + 1) === lines.length ? "" : ln;
+          return `<div class="code-line" data-idx="${i}"><span class="ln">${label}</span><span>${highlightLine(line, activeMode)}</span></div>`;
+        })
+        .join("");
+    }
+
+    function seeded(n) {
+      const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+      return x - Math.floor(x);
+    }
+
+    function maskHeart(u, v) {
+      const x = u * 1.18;
+      const y = -v * 1.18 + 0.08;
+      const a = x * x + y * y - 1;
+      return a * a * a - x * x * y * y * y <= 0;
+    }
+
+    function maskSkull(u, v) {
+      const cranium = u * u * 1.16 + (v + 0.24) * (v + 0.24) * 1.05 < 0.68;
+      const cheek = u * u * 1.55 + (v - 0.14) * (v - 0.14) * 2.4 < 0.42;
+      const jaw = Math.abs(u) < 0.38 && v >= 0.16 && v < 0.78;
+      const eyeL = (u + 0.26) * (u + 0.26) * 1.1 + (v + 0.04) * (v + 0.04) * 1.45 < 0.052;
+      const eyeR = (u - 0.26) * (u - 0.26) * 1.1 + (v + 0.04) * (v + 0.04) * 1.45 < 0.052;
+      const nose = Math.abs(u) < 0.095 && v > 0.11 && v < 0.34 && (v - 0.11) > Math.abs(u) * 0.9;
+      const toothGap = v > 0.56 && v < 0.74 && (Math.abs(u) < 0.025 || Math.abs(Math.abs(u) - 0.15) < 0.02 || Math.abs(Math.abs(u) - 0.27) < 0.018);
+      return (cranium || cheek || jaw) && !eyeL && !eyeR && !nose && !toothGap;
+    }
+
+    function maskGhost(u, v) {
+      const head = u * u * 1.2 + (v + 0.18) * (v + 0.18) < 0.66;
+      const wave = Math.sin(u * 11.0) * 0.09;
+      const body = Math.abs(u) < 0.72 && v >= -0.2 && v < 0.68 + wave;
+      const eyeL = (u + 0.22) * (u + 0.22) + (v + 0.1) * (v + 0.1) < 0.036;
+      const eyeR = (u - 0.22) * (u - 0.22) + (v + 0.1) * (v + 0.1) < 0.036;
+      const mouth = u * u * 2.2 + (v - 0.2) * (v - 0.2) * 1.2 < 0.028;
+      return (head || body) && !eyeL && !eyeR && !mouth;
+    }
+
+    function maskPoop(u, v) {
+      const tip = u * u * 5.2 + (v + 0.68) * (v + 0.68) * 3.8 < 0.14 && u > -0.18;
+      const tier1 = u * u * 2.4 + (v + 0.34) * (v + 0.34) * 5.2 < 0.28;
+      const tier2 = u * u * 1.45 + (v - 0.02) * (v - 0.02) * 5.0 < 0.38;
+      const tier3 = u * u * 0.92 + (v - 0.40) * (v - 0.40) * 4.2 < 0.50;
+      const eyeL = (u + 0.20) * (u + 0.20) + (v - 0.08) * (v - 0.08) < 0.018;
+      const eyeR = (u - 0.20) * (u - 0.20) + (v - 0.08) * (v - 0.08) < 0.018;
+      const smile = v > 0.26 && v < 0.38 && Math.abs(u) < 0.22 && (v - 0.26) > u * u * 1.4;
+      return (tip || tier1 || tier2 || tier3) && !eyeL && !eyeR && !smile;
+    }
+
+    function maskDrop(u, v) {
+      const bulb = u * u * 1.45 + (v - 0.24) * (v - 0.24) * 1.25 < 0.34;
+      const cone = v >= -0.78 && v <= 0.24 && Math.abs(u) < (v + 0.78) * 0.47;
+      return bulb || cone;
+    }
+
+    function maskSplash(u, v) {
+      const center = u * u * 1.55 + (v + 0.05) * (v + 0.05) * 1.8 < 0.34;
+      const dripL = Math.abs(u + 0.42) < 0.13 && v >= -0.1 && v < 0.62;
+      const dripM = Math.abs(u - 0.04) < 0.12 && v >= 0.05 && v < 0.78;
+      const dripR = Math.abs(u - 0.44) < 0.11 && v >= -0.12 && v < 0.50;
+      const dotL = (u + 0.68) * (u + 0.68) + (v + 0.34) * (v + 0.34) < 0.025;
+      const dotR = (u - 0.66) * (u - 0.66) + (v + 0.26) * (v + 0.26) < 0.028;
+      return center || dripL || dripM || dripR || dotL || dotR;
+    }
+
+    function buildParticles() {
+      const cfg = MODES[activeMode];
+      const dockVisible = !codeDock.classList.contains("collapsed");
+      const topPad = 68;
+      const bottomPad = dockVisible ? 196 : 36;
+      const usableH = Math.max(180, height - topPad - bottomPad);
+      const centerX = width * 0.5;
+      const centerY = topPad + usableH * 0.48;
+      const radius = Math.min(width * 0.44, usableH * 0.50);
+
+      particles = [];
+      drips = [];
+
+      const displayWord = customText && activeMode === "love" ? customText : cfg.word;
+
+      if (activeMode === "rose") {
+        const count = width < 480 ? 150 : 210;
+        for (let i = 0; i < count; i++) {
+          const theta = (i / count) * Math.PI * 10;
+          const r = 0.22 + 0.78 * Math.abs(Math.cos(5 * theta * 0.5));
+          const px = centerX + Math.cos(theta) * r * radius * 0.96;
+          const py = centerY + Math.sin(theta) * r * radius * 0.92;
+          const color = cfg.palette[i % cfg.palette.length];
+          particles.push({
+            x: px,
+            y: py,
+            word: displayWord,
+            color,
+            delay: seeded(i + 1) * 1.9,
+            size: cfg.fontBase + seeded(i + 50) * 1.8,
+            jitter: seeded(i + 99),
+            angle: 0,
+            alphaScale: 0.7 + seeded(i + 150) * 0.3,
+            offX: 0,
+            offY: 0,
+            vx: 0,
+            vy: 0,
+          });
+        }
+        return;
+      }
+
+      if (activeMode === "hacker") {
+        const cols = Math.max(14, Math.floor(width / 26));
+        const rows = Math.max(16, Math.floor((height - bottomPad - 10) / 18));
+        const tokens = ["01", "10", "FF", "00", "A9", "7F", "ROOT"];
+        for (let c = 0; c < cols; c++) {
+          const speed = 45 + seeded(c * 7) * 95;
+          const phase = seeded(c * 13) * height;
+          for (let r = 0; r < rows; r++) {
+            const idx = c * 100 + r;
+            particles.push({
+              x: c * (width / cols) + 6,
+              y: r * 18,
+              baseY: r * 18,
+              col: c,
+              row: r,
+              speed,
+              phase,
+              word: tokens[Math.floor(seeded(idx) * tokens.length)],
+              color: r === 0 ? "#e8fff3" : cfg.palette[idx % cfg.palette.length],
+              delay: seeded(idx + 3) * 0.8,
+              size: 11.5,
+              alphaScale: 0.35 + seeded(idx + 9) * 0.65,
+            });
+          }
+        }
+        return;
+      }
+
+      const maskFn = activeMode === "blood"
+        ? maskSkull
+        : activeMode === "ghost"
+          ? maskGhost
+          : activeMode === "poop"
+            ? maskPoop
+            : activeMode === "pee"
+              ? maskDrop
+              : activeMode === "cum"
+                ? maskSplash
+                : maskHeart;
+      const stepX = width < 440 ? 0.14 : 0.115;
+      const stepY = width < 440 ? 0.135 : 0.11;
+      let idx = 0;
+      for (let v = -1.05; v <= 1.05; v += stepY) {
+        for (let u = -1.05; u <= 1.05; u += stepX) {
+          if (!maskFn(u, v)) continue;
+          const jx = (seeded(idx * 3.1) - 0.5) * radius * 0.085;
+          const jy = (seeded(idx * 5.7) - 0.5) * radius * 0.065;
+          const px = centerX + u * radius + jx;
+          const py = centerY + v * radius + jy;
+          const normY = (v + 1.05) / 2.1;
+          const color = cfg.palette[Math.min(cfg.palette.length - 1, Math.floor(normY * cfg.palette.length))];
+          // delay radiates outward/top-to-bottom like the reference
+          const distCenter = Math.hypot(u, v);
+          const delay = activeMode === "blood"
+            ? Math.max(0, (v + 1.05) * 0.55 + seeded(idx + 17) * 0.9)
+            : distCenter * 0.85 + seeded(idx + 11) * 0.9;
+          particles.push({
+            x: px,
+            y: py,
+            u,
+            v,
+            word: displayWord,
+            color,
+            delay,
+            size: cfg.fontBase + (seeded(idx + 23) - 0.5) * 2.2,
+            jitter: seeded(idx + 41),
+            alphaScale: 0.58 + seeded(idx + 71) * 0.42,
+            dripReady: seeded(idx + 111) > 0.72,
+            offX: 0,
+            offY: 0,
+            vx: 0,
+            vy: 0,
+          });
+          idx++;
+        }
+      }
+
+      if (activeMode === "blood" || activeMode === "pee" || activeMode === "cum") {
+        // Long dripping streaks falling down from the top and figure
+        const isPee = activeMode === "pee";
+        const isCum = activeMode === "cum";
+        const dripCount = Math.max(18, Math.floor(width / (isPee ? 18 : 22)));
+        for (let i = 0; i < dripCount; i++) {
+          const fromCenter = i % 2 === 0;
+          const dx = fromCenter
+            ? centerX + (seeded(i * 19.3) - 0.5) * radius * (isPee ? 1.1 : 1.4)
+            : seeded(i * 29.1) * width;
+          const dy = fromCenter ? centerY + radius * (0.20 + seeded(i * 7.7) * 0.45) : 0;
+          drips.push({
+            x: dx,
+            y: dy,
+            len: isPee ? (55 + seeded(i * 11.1) * 165) : (35 + seeded(i * 11.1) * (isCum ? 110 : 140)),
+            speed: isPee ? (90 + seeded(i * 3.9) * 120) : isCum ? (16 + seeded(i * 3.9) * 34) : (18 + seeded(i * 3.9) * 58),
+            width: isCum ? (3 + seeded(i * 5.1) * 6.0) : (2 + seeded(i * 5.1) * 4.5),
+            phase: seeded(i * 13.7) * 2.2,
+            color: isPee
+              ? (i % 3 === 0 ? "#fde047" : "#ca8a04")
+              : isCum
+                ? (i % 3 === 0 ? "#ffffff" : "#cbd5e1")
+                : (i % 3 === 0 ? "#ff0a2d" : "#9b0014"),
+            headColor: isPee ? "#fef08a" : isCum ? "#ffffff" : "#ff1f3f",
+          });
+        }
+      }
+    }
+
+    function applyTheme() {
+      const cfg = MODES[activeMode];
+      document.documentElement.style.setProperty("--accent", cfg.accent);
+      document.documentElement.style.setProperty("--glow", cfg.glow);
+      badgeText.textContent = cfg.file;
+      winTitle.textContent = cfg.title;
+      scanlines.classList.toggle("active", !!cfg.scanlines);
+      vignette.classList.toggle("blood-pulse", !!cfg.bloodPulse);
+
+      if (targetName) {
+        recipientTag.textContent = activeMode === "blood"
+          ? `TARGET // ${targetName}`
+          : activeMode === "love"
+            ? `for ${targetName}`
+            : targetName;
+        recipientTag.classList.add("visible");
+      } else if (activeMode === "blood") {
+        recipientTag.textContent = "SYSTEM // BLEEDING";
+        recipientTag.classList.add("visible");
+      } else {
+        recipientTag.classList.remove("visible");
+      }
+
+      document.querySelectorAll(".chip").forEach((el) => {
+        el.classList.toggle("active", el.dataset.mode === activeMode);
+      });
+
+      renderCodeBlock();
+      buildParticles();
+      bursts = [];
+      ripples = [];
+      shakePower = 0;
+      tapFlash = 0;
+      tapBoost = 0;
+      startTime = performance.now();
+      flashes = 0;
+
+      if (tg && tg.HapticFeedback) {
+        try {
+          tg.HapticFeedback.impactOccurred(activeMode === "blood" ? "heavy" : "light");
+        } catch (_) {}
+      }
+    }
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      buildParticles();
+    }
+
+    function updateCodeScroll(t) {
+      if (codeDock.classList.contains("collapsed")) return;
+      const lines = MODES[activeMode].code.length + 1;
+      const lineH = 19.4;
+      const totalH = lines * lineH;
+      const scrollSpeed = activeMode === "blood" ? 30 : activeMode === "hacker" ? 36 : 22;
+      const offset = (t * scrollSpeed) % totalH;
+      codeScroll.style.transform = `translate3d(0, ${-offset}px, 0)`;
+
+      const activeIdx = Math.floor((offset + 58) / lineH) % lines;
+      const nodes = codeScroll.children;
+      for (let i = 0; i < nodes.length; i++) {
+        nodes[i].classList.toggle("active", (i % lines) === activeIdx);
+      }
+    }
+
+    function spawnTapEffect(x, y, isDrag) {
+      const cfg = MODES[activeMode];
+      const power = isDrag ? 0.55 : 1.0;
+
+      // Expanding shockwave ring
+      ripples.push({
+        x,
+        y,
+        r: isDrag ? 4 : 8,
+        maxR: isDrag ? 70 : 155,
+        alpha: isDrag ? 0.55 : 0.9,
+        color: activeMode === "blood" ? "#ff0a2d" : cfg.accent,
+        width: isDrag ? 1.5 : 2.8,
+      });
+
+      // Repel nearby scene words with spring physics
+      const repelRadius = isDrag ? 95 : 145;
+      const force = isDrag ? 14 : 26;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (typeof p.offX !== "number") continue;
+        const dx = p.x + p.offX - x;
+        const dy = p.y + p.offY - y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0 && dist < repelRadius) {
+          const push = (1 - dist / repelRadius) * force;
+          p.vx += (dx / dist) * push;
+          p.vy += (dy / dist) * push;
+        }
+      }
+
+      // Burst particles tailored to the active mode
+      const count = isDrag ? 5 : (activeMode === "blood" || activeMode === "cum" ? 26 : 16);
+      const modeWords = {
+        love: ["❤", "i love you", "♥", "♡"],
+        blood: ["BLOOD", "●", "🩸", "✕"],
+        hacker: ["01", "10", "0xFF", "ERR", "ACK"],
+        ghost: ["boo", "👻", "•", "✧"],
+        rose: ["✿", "for you", "❀", "♥"],
+        poop: ["💩", "POOP", "PUKE", "~"],
+        pee: ["PISS", "●", "💦", "~"],
+        cum: ["SPLASH", "●", "💦", "○"],
+      };
+      const pool = modeWords[activeMode] || ["•"];
+
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+        const speed = (activeMode === "blood" || activeMode === "cum" ? 95 : 75) * power + Math.random() * 170 * power;
+        const isText = i % 3 === 0;
+        bursts.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - (activeMode === "love" || activeMode === "rose" ? 45 : activeMode === "blood" || activeMode === "cum" ? 30 : 0),
+          gravity: activeMode === "blood" ? 390 : activeMode === "pee" ? 440 : activeMode === "cum" ? 240 : activeMode === "poop" ? 300 : activeMode === "love" ? 90 : activeMode === "ghost" ? -40 : 120,
+          life: 0,
+          maxLife: (isDrag ? 0.55 : 0.95) + Math.random() * 0.45,
+          size: isText ? 11 + Math.random() * 5 : (activeMode === "cum" ? 3.5 + Math.random() * 6 : 2.5 + Math.random() * 4.5),
+          isText,
+          word: pool[Math.floor(Math.random() * pool.length)],
+          color: cfg.palette[Math.floor(Math.random() * cfg.palette.length)],
+          drag: activeMode === "blood" ? 0.965 : activeMode === "cum" ? 0.945 : 0.95,
+        });
+      }
+
+      if (!isDrag) {
+        tapBoost = Math.min(1.0, tapBoost + 0.55);
+        if (activeMode === "blood" || activeMode === "pee" || activeMode === "cum") {
+          const isPee = activeMode === "pee";
+          const isCum = activeMode === "cum";
+          if (activeMode === "blood") {
+            shakePower = Math.min(14, shakePower + 8.5);
+            tapFlash = Math.min(0.26, tapFlash + 0.16);
+          } else {
+            shakePower = Math.min(8, shakePower + 4.5);
+            tapFlash = Math.min(0.18, tapFlash + 0.1);
+          }
+          // Add extra drips starting right where the user tapped
+          for (let i = 0; i < (isCum ? 5 : 4); i++) {
+            drips.push({
+              x: x + (Math.random() - 0.5) * 34,
+              y: y + (Math.random() - 0.5) * 14,
+              len: isPee ? (45 + Math.random() * 110) : (28 + Math.random() * 90),
+              speed: isPee ? (110 + Math.random() * 120) : isCum ? (18 + Math.random() * 40) : (45 + Math.random() * 85),
+              width: isCum ? (3 + Math.random() * 5.2) : (2 + Math.random() * 3.8),
+              phase: 0,
+              color: isPee ? "#eab308" : isCum ? "#e2e8f0" : (i % 2 === 0 ? "#ff0a2d" : "#9b0014"),
+              headColor: isPee ? "#fef08a" : isCum ? "#ffffff" : "#ff1f3f",
+              oneShot: true,
+              travel: 0,
+            });
+          }
+          if (drips.length > 95) {
+            drips.splice(0, drips.length - 95);
+          }
+        } else if (activeMode === "poop") {
+          shakePower = Math.min(10, shakePower + 5.5);
+          tapFlash = Math.min(0.12, tapFlash + 0.06);
+        } else if (activeMode === "hacker") {
+          shakePower = Math.min(8, shakePower + 3.5);
+          tapFlash = Math.min(0.14, tapFlash + 0.08);
+        } else {
+          tapFlash = Math.min(0.12, tapFlash + 0.06);
+        }
+
+        if (tg && tg.HapticFeedback) {
+          try {
+            tg.HapticFeedback.impactOccurred(activeMode === "blood" ? "heavy" : "light");
+          } catch (_) {}
+        }
+      }
+    }
+
+    function updateAndDrawInteractive(dt, cfg) {
+      // Decay screen flash / shake / boost
+      tapFlash *= Math.pow(0.06, dt);
+      shakePower *= Math.pow(0.015, dt);
+      tapBoost *= Math.pow(0.08, dt);
+
+      // Update expanding ripples
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp = ripples[i];
+        rp.r += (rp.maxR - rp.r) * Math.min(1, dt * 8.5) + dt * 45;
+        rp.alpha -= dt * 1.9;
+        if (rp.alpha <= 0.02 || rp.r >= rp.maxR) {
+          ripples.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+        ctx.strokeStyle = rp.color;
+        ctx.lineWidth = rp.width;
+        ctx.globalAlpha = rp.alpha;
+        ctx.shadowColor = rp.color;
+        ctx.shadowBlur = 16;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Update burst particles / blood splatters / hearts
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const b = bursts[i];
+        b.life += dt;
+        if (b.life >= b.maxLife) {
+          bursts.splice(i, 1);
+          continue;
+        }
+        b.vy += b.gravity * dt;
+        const damp = Math.pow(b.drag, dt * 60);
+        b.vx *= damp;
+        b.vy *= damp;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+
+        const a = Math.max(0, 1 - b.life / b.maxLife);
+        ctx.globalAlpha = a * a;
+        ctx.shadowColor = activeMode === "blood" ? "#ff001e" : cfg.glow;
+        ctx.shadowBlur = activeMode === "blood" ? 14 : 10;
+        ctx.fillStyle = b.color;
+        if (b.isText) {
+          ctx.font = `700 ${b.size}px var(--mono)`;
+          ctx.fillText(b.word, b.x, b.y);
+        } else {
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.size * (0.4 + 0.6 * a), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Tap screen flash tint
+      if (tapFlash > 0.01) {
+        ctx.globalAlpha = tapFlash;
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = activeMode === "blood" ? "#ff001e" : cfg.accent;
+        ctx.fillRect(-20, -20, width + 40, height + 40);
+      }
+
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
+    }
+
+    let lastFrameTime = performance.now();
+
+    function drawFrame(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+      const t = (now - startTime) / 1000;
+      const cfg = MODES[activeMode];
+
+      ctx.save();
+      if (shakePower > 0.35) {
+        const sx = (Math.random() - 0.5) * shakePower * 2;
+        const sy = (Math.random() - 0.5) * shakePower * 2;
+        ctx.translate(sx, sy);
+      }
+
+      ctx.fillStyle = activeMode === "blood" ? "rgba(8, 0, 2, 0.34)" : "rgba(0, 0, 0, 0.42)";
+      ctx.fillRect(-24, -24, width + 48, height + 48);
+
+      if (activeMode === "blood" || activeMode === "pee" || activeMode === "cum") {
+        // Vertical drips behind & across the figure (plus tap-spawned one-shot drips)
+        for (let i = drips.length - 1; i >= 0; i--) {
+          const d = drips[i];
+          let y0 = 0;
+          if (d.oneShot) {
+            d.travel += dt * d.speed;
+            y0 = d.y + d.travel - d.len * 0.2;
+            if (y0 > height + 40) {
+              drips.splice(i, 1);
+              continue;
+            }
+          } else {
+            const elapsed = Math.max(0, t - d.phase * 0.45);
+            const travel = (elapsed * d.speed) % (height + d.len);
+            y0 = d.y + travel - d.len * 0.4;
+          }
+          const grad = ctx.createLinearGradient(d.x, y0, d.x, y0 + d.len);
+          grad.addColorStop(0, "rgba(0, 0, 0, 0)");
+          grad.addColorStop(0.65, d.color);
+          grad.addColorStop(1, d.headColor || "#ff1a3c");
+          ctx.fillStyle = grad;
+          ctx.fillRect(d.x - d.width * 0.5, y0, d.width, d.len);
+          ctx.beginPath();
+          ctx.arc(d.x, y0 + d.len, d.width * 0.85, 0, Math.PI * 2);
+          ctx.fillStyle = d.headColor || "#ff1f3f";
+          ctx.fill();
+        }
+      }
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      const beat = activeMode === "love"
+        ? 1 + 0.045 * Math.abs(Math.sin(t * 2.6)) + tapBoost * 0.08
+        : activeMode === "blood"
+          ? 1 + 0.032 * Math.sin(t * 3.8) + tapBoost * 0.06
+          : 1 + tapBoost * 0.04;
+
+      const centerX = width * 0.5;
+      const centerY = height * 0.36;
+
+      if (activeMode === "hacker") {
+        ctx.textAlign = "left";
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          const y = (p.baseY + t * p.speed + p.phase) % (height + 40) - 20;
+          const flicker = 0.4 + 0.6 * Math.abs(Math.sin(t * 3 + p.row * 0.7 + p.col));
+          ctx.font = `600 ${p.size}px var(--mono)`;
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = p.alphaScale * flicker;
+          ctx.shadowColor = cfg.glow;
+          ctx.shadowBlur = p.row % 5 === 0 ? 12 : 4;
+          ctx.fillText(p.word, p.x, y);
+        }
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+        // Big glowing ACCESS overlay text
+        const accessAlpha = ease((t - 0.6) / 1.2) * (0.78 + 0.22 * Math.sin(t * 6));
+        if (accessAlpha > 0.02) {
+          ctx.textAlign = "center";
+          ctx.font = `700 ${Math.min(38, width * 0.095)}px var(--mono)`;
+          ctx.fillStyle = "#00ff88";
+          ctx.globalAlpha = accessAlpha;
+          ctx.shadowColor = "rgba(0, 255, 136, 0.85)";
+          ctx.shadowBlur = 22 + tapBoost * 24;
+          ctx.fillText("ACCESS GRANTED", centerX, centerY);
+        }
+      } else {
+        const spring = Math.pow(0.02, dt);
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          const k = ease((t - p.delay) / 0.85);
+          if (k <= 0.01) continue;
+
+          // Spring return after tap repulsion
+          p.vx *= Math.pow(0.04, dt);
+          p.vy *= Math.pow(0.04, dt);
+          p.offX = (p.offX + p.vx * dt * 12) * spring;
+          p.offY = (p.offY + p.vy * dt * 12) * spring;
+
+          const shimmer = 0.68 + 0.32 * Math.sin(t * (activeMode === "blood" ? 4.2 : 2.5) + p.jitter * 12.0);
+          let px = centerX + (p.x - centerX) * beat + p.offX;
+          let py = centerY + (p.y - centerY) * beat + p.offY;
+
+          if (activeMode === "ghost") {
+            py += Math.sin(t * 2.1) * 10;
+          }
+
+          if (activeMode === "poop") {
+            px += Math.sin(t * 2.6 + p.v * 3.0) * (3 + tapBoost * 5);
+          }
+
+          if (activeMode === "cum" && p.dripReady && t > p.delay + 1.0) {
+            py += ((t - p.delay - 1.0) * 11 * (0.5 + p.jitter)) % 52;
+          }
+
+          if (activeMode === "blood") {
+            // Subtle glitch + blood drift downward
+            const glitchChance = 0.96 - tapBoost * 0.2;
+            const glitchBurst = Math.sin(t * 9.0 + p.jitter * 30.0) > glitchChance ? (seeded(Math.floor(t * 20) + i) - 0.5) * (12 + tapBoost * 18) : 0;
+            px += glitchBurst;
+            if (p.dripReady && t > p.delay + 1.1) {
+              py += ((t - p.delay - 1.1) * 16 * (0.5 + p.jitter)) % 68;
+            }
+          }
+
+          ctx.font = `700 ${p.size}px var(--mono)`;
+          ctx.globalAlpha = Math.min(1, k * p.alphaScale * shimmer + tapBoost * 0.25);
+          ctx.shadowColor = activeMode === "blood" ? "rgba(255, 0, 30, 0.9)" : cfg.glow;
+          ctx.shadowBlur = (activeMode === "blood" ? 14 : 11) + tapBoost * 14;
+
+          if (activeMode === "blood" && (Math.sin(t * 11.0) > 0.92 || tapBoost > 0.25) && i % 4 === 0) {
+            ctx.fillStyle = "rgba(0, 255, 255, 0.55)";
+            ctx.fillText(p.word, px - 2.5 - tapBoost * 2.5, py);
+            ctx.fillStyle = "rgba(255, 0, 40, 0.95)";
+            ctx.fillText(p.word, px + 2.5 + tapBoost * 2.5, py);
+          } else {
+            ctx.fillStyle = p.color;
+            ctx.fillText(p.word, px, py);
+          }
+        }
+      }
+
+      if (activeMode === "blood") {
+        // Rare eerie screen flash + glowing eyes aligned with the skull mask
+        const fWave = Math.sin(t * 2.8) * Math.sin(t * 13.7);
+        if (fWave > 0.93 && flashes < 300) {
+          ctx.globalAlpha = 0.09;
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = "#ff001e";
+          ctx.fillRect(-24, -24, width + 48, height + 48);
+          flashes++;
+        }
+        const eyeGlow = 0.45 + 0.55 * Math.abs(Math.sin(t * 4.5));
+        ctx.globalAlpha = Math.min(1, ease((t - 1.1) / 1.0) * eyeGlow + tapBoost * 0.4);
+        ctx.shadowColor = "#ff001e";
+        ctx.shadowBlur = 24 + tapBoost * 22;
+        ctx.fillStyle = "#ff1738";
+        ctx.font = `700 ${Math.min(18, width * 0.045)}px var(--mono)`;
+        ctx.textAlign = "center";
+        const dockVisible = !codeDock.classList.contains("collapsed");
+        const topPad = 68;
+        const bottomPad = dockVisible ? 196 : 36;
+        const usableH = Math.max(180, height - topPad - bottomPad);
+        const r = Math.min(width * 0.44, usableH * 0.50);
+        const skullY = topPad + usableH * 0.48;
+        const eyeXL = centerX - r * 0.26;
+        const eyeXR = centerX + r * 0.26;
+        const eyeY = skullY - r * 0.04;
+        ctx.fillText("●", centerX + (eyeXL - centerX) * beat, centerY + (eyeY - centerY) * beat);
+        ctx.fillText("●", centerX + (eyeXR - centerX) * beat, centerY + (eyeY - centerY) * beat);
+      }
+
+      updateAndDrawInteractive(dt, cfg);
+      ctx.restore();
+
+      updateCodeScroll(t);
+      requestAnimationFrame(drawFrame);
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      pointerDown = true;
+      lastTrailAt = performance.now();
+      spawnTapEffect(e.clientX, e.clientY, false);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!pointerDown) return;
+      const now = performance.now();
+      if (now - lastTrailAt < 55) return;
+      lastTrailAt = now;
+      spawnTapEffect(e.clientX, e.clientY, true);
+    });
+
+    window.addEventListener("pointerup", () => {
+      pointerDown = false;
+    });
+
+    window.addEventListener("pointercancel", () => {
+      pointerDown = false;
+    });
+
+    switcher.addEventListener("click", (e) => {
+      const btn = e.target.closest(".chip");
+      if (!btn) return;
+      activeMode = btn.dataset.mode;
+      applyTheme();
+    });
+
+    document.getElementById("replayBtn").addEventListener("click", () => {
+      startTime = performance.now();
+      buildParticles();
+      if (tg && tg.HapticFeedback) {
+        try { tg.HapticFeedback.impactOccurred("medium"); } catch (_) {}
+      }
+    });
+
+    document.getElementById("closeCodeBtn").addEventListener("click", () => {
+      codeDock.classList.add("collapsed");
+      reopenBtn.classList.add("visible");
+      buildParticles();
+    });
+
+    reopenBtn.addEventListener("click", () => {
+      codeDock.classList.remove("collapsed");
+      reopenBtn.classList.remove("visible");
+      buildParticles();
+    });
+
+    window.addEventListener("resize", resize);
+
+    resize();
+    applyTheme();
+    requestAnimationFrame(drawFrame);
+  </script>
+</body>
+</html>
